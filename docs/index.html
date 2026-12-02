@@ -227,7 +227,7 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
         <div id="copyStatus" style="color:var(--gold);font-weight:700;font-size:.88rem"></div>
       </div>
       <form id="form">
-        <label>Nazwa górnika i modelu urządzenia<input id="name" type="text" placeholder="np. Jarek - Bitaxe Gamma" required maxlength="120" oninput="updateWorkerPreview()"></label>
+        <label>Nazwa widoczna w SATURN (opcjonalnie)<input id="name" type="text" placeholder="Opcjonalny podpis, np. Pantera" maxlength="60" oninput="updateWorkerPreview()"></label>
         <label>Twój publiczny adres Bitcoin (BTC)<input id="btc" type="text" placeholder="bc1q..." required oninput="updateWorkerPreview()"></label>
         <div id="ckLiveWrap" style="display:none;font-size:.88rem"><a id="ckLiveLink" href="#" target="_blank" style="color:var(--gold);font-weight:700">🔎 Sprawdź swoją koparkę na żywo w CKPool →</a></div>
         <label class="check"><input type="checkbox" required><span>Potwierdzam, że podaję wyłącznie swój publiczny adres BTC i kopię 100% SOLO na własny portfel.</span></label>
@@ -305,7 +305,7 @@ function drawMiners(list,stats){
     const power=document.createElement('td');power.textContent=m.hashrate_th==null?'—':Number(m.hashrate_th).toFixed(2)+' TH/s';
     const statusCell=document.createElement('td');
     const tag=document.createElement('span');tag.className='tag';
-    tag.textContent=m.live_available?(m.online?'Online · CKPool':'Offline · CKPool'):'Brak danych CKPool';
+    tag.textContent=m.live_available?(m.online?'Online · CKPool · '+Number(m.workers||0)+' worker(ów)':'Offline · CKPool'):'Brak danych CKPool';
     statusCell.appendChild(tag);tr.append(name,power,statusCell);tb.appendChild(tr);
   });
 }
