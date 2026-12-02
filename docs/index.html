@@ -378,7 +378,13 @@ document.getElementById('form').addEventListener('submit',async e=>{
     });
     const d=await r.json().catch(()=>({}));
     if(!r.ok){resEl.textContent=d.error||'Błąd '+r.status;return}
-    resEl.textContent='✅ Przyjęto! Twoja moc zasiliła flotę SATURN.';
+    const resultText={
+      pl:{approved:'✅ CKPool potwierdził aktywność. Koparka zatwierdzona do SATURN.',pending:'⏳ Zgłoszenie zapisane. Czekamy na aktywność w CKPool; moc nie jest jeszcze doliczona.'},
+      en:{approved:'✅ CKPool confirmed activity. Miner approved for SATURN.',pending:'⏳ Registration saved. Waiting for CKPool activity; hashrate is not included yet.'},
+      de:{approved:'✅ CKPool hat Aktivität bestätigt. Miner für SATURN freigegeben.',pending:'⏳ Anmeldung gespeichert. Warte auf Aktivität bei CKPool; die Hashrate wird noch nicht gezählt.'}
+    };
+    const messages=resultText[currentLang]||resultText.pl;
+    resEl.textContent=d.status==='approved'?messages.approved:messages.pending;
     e.target.reset();
     updateWorkerPreview();
     loadStats();
@@ -432,7 +438,9 @@ const i18n={
     ]
   }
 };
+let currentLang='pl';
 function setLang(l,btn){
+  currentLang=l;
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
