@@ -305,7 +305,7 @@ function drawMiners(list,stats){
     const power=document.createElement('td');power.textContent=m.hashrate_th==null?'—':Number(m.hashrate_th).toFixed(2)+' TH/s';
     const statusCell=document.createElement('td');
     const tag=document.createElement('span');tag.className='tag';
-    tag.textContent=m.live_available?(m.online?'Online · CKPool · '+Number(m.workers||0)+' worker(ów)':'Offline · CKPool'):'Brak danych CKPool';
+    tag.textContent=m.live_available?(m.online?'Online · CKPool · workery: '+Number(m.workers||0):'Offline · CKPool'):'Brak danych CKPool';
     statusCell.appendChild(tag);tr.append(name,power,statusCell);tb.appendChild(tr);
   });
 }
