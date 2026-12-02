@@ -198,8 +198,8 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
     <div class="saturn-stats-grid">
       <div class="saturn-stats-item"><div class="label" id="lblHour">Moc CKPool (ostatnia godzina)</div><div class="number" id="totalPower1hr">— TH/s</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblPower">Moc CKPool (ostatnie 5 min)</div><div class="number" id="totalPower">— TH/s</div></div>
-      <div class="saturn-stats-item"><div class="label" id="lblCount">Zarejestrowane koparki</div><div class="number" id="registeredCount">0</div></div>
-      <div class="saturn-stats-item"><div class="label">Workery CKPool na żywo</div><div class="number" id="onlineCount">—</div></div>
+      <div class="saturn-stats-item"><div class="label" id="lblCount">Koparki potwierdzone w CKPool</div><div class="number" id="registeredCount">0</div></div>
+      <div class="saturn-stats-item"><div class="label" id="lblAddresses">Adresy BTC</div><div class="number" id="onlineCount">—</div></div>
     </div>
     <div class="saturn-stats-reward"><span>Nagroda za blok BTC</span><strong>100% SOLO</strong><small>Bezpośrednio na Twój portfel</small></div>
   </div>
@@ -296,7 +296,7 @@ function drawMiners(list,stats){
   const rate5m=Number(stats.hashrate5m);
   document.getElementById('totalPower').textContent=stats.hashrate5m==null||!Number.isFinite(rate5m)?'Brak danych':(rate5m/1e12).toFixed(2)+' TH/s';
   document.getElementById('registeredCount').textContent=Number(stats.registered_count??list.length);
-  document.getElementById('onlineCount').textContent=Number(stats.workers??0);
+  document.getElementById('onlineCount').textContent=Number(stats.address_count??0);
   const tb=document.getElementById('minersList');
   tb.replaceChildren();
   list.forEach(m=>{
@@ -399,7 +399,8 @@ const i18n={
     heroBtnTg:"💬 Dołącz do Telegrama",
     lblHour:"Moc CKPool (ostatnia godzina)",
     lblPower:"Moc CKPool (ostatnie 5 min)",
-    lblCount:"Zarejestrowane koparki",
+    lblCount:"Koparki potwierdzone w CKPool",
+    lblAddresses:"Adresy BTC",
     regTitle:"⚡ Konfiguracja CKPool & Rejestracja koparki",
     listTitle:"🐆 Zgłoszone urządzenia (Pantery)",
     faqTitle:"❓ Często zadawane pytania (FAQ)",
@@ -414,7 +415,8 @@ const i18n={
     heroBtnTg:"💬 Join Telegram",
     lblHour:"CKPool hashrate (last hour)",
     lblPower:"CKPool Hashrate (last 5 min)",
-    lblCount:"Registered Miners",
+    lblCount:"Miners confirmed by CKPool",
+    lblAddresses:"BTC addresses",
     regTitle:"⚡ CKPool Setup & Miner Registration",
     listTitle:"🐆 Registered Devices (Panthers)",
     faqTitle:"❓ Frequently Asked Questions (FAQ)",
@@ -429,7 +431,8 @@ const i18n={
     heroBtnTg:"💬 Telegram beitreten",
     lblHour:"CKPool-Hashrate (letzte Stunde)",
     lblPower:"CKPool-Hashrate (letzte 5 Minuten)",
-    lblCount:"Registrierte Miner",
+    lblCount:"Von CKPool bestätigte Miner",
+    lblAddresses:"BTC-Adressen",
     regTitle:"⚡ CKPool-Setup & Miner-Registrierung",
     listTitle:"🐆 Registrierte Geräte (Panther)",
     faqTitle:"❓ Häufig gestellte Fragen (FAQ)",
@@ -445,7 +448,7 @@ function setLang(l,btn){
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
-  ['heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','regTitle','listTitle'].forEach(k=>{
+  ['heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','lblAddresses','regTitle','listTitle'].forEach(k=>{
     if(document.getElementById(k))document.getElementById(k).textContent=t[k];
   });
   document.getElementById('faq-title').textContent=t.faqTitle;
