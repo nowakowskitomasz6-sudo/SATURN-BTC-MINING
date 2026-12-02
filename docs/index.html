@@ -196,7 +196,7 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
   <div class="card saturn-stats-card">
     <h2 class="saturn-stats-title">🪐 SATURN — STATYSTYKI NA ŻYWO</h2>
     <div class="saturn-stats-grid">
-      <div class="saturn-stats-item"><div class="label" id="lblDeclared">Moc zgłoszona floty</div><div class="number" id="declaredPower">— TH/s</div></div>
+      <div class="saturn-stats-item"><div class="label" id="lblHour">Moc CKPool (ostatnia godzina)</div><div class="number" id="totalPower1hr">— TH/s</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblPower">Moc CKPool (ostatnie 5 min)</div><div class="number" id="totalPower">— TH/s</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblCount">Zarejestrowane koparki</div><div class="number" id="registeredCount">0</div></div>
       <div class="saturn-stats-item"><div class="label">Workery CKPool na żywo</div><div class="number" id="onlineCount">—</div></div>
@@ -230,7 +230,6 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
         <label>Nazwa górnika i modelu urządzenia<input id="name" type="text" placeholder="np. Jarek - Bitaxe Gamma" required maxlength="120" oninput="updateWorkerPreview()"></label>
         <label>Twój publiczny adres Bitcoin (BTC)<input id="btc" type="text" placeholder="bc1q..." required oninput="updateWorkerPreview()"></label>
         <div id="ckLiveWrap" style="display:none;font-size:.88rem"><a id="ckLiveLink" href="#" target="_blank" style="color:var(--gold);font-weight:700">🔎 Sprawdź swoją koparkę na żywo w CKPool →</a></div>
-        <label>Deklarowana moc (TH/s)<input id="hash" type="number" min="0.01" step="0.01" placeholder="np. 1.2" required></label>
         <label class="check"><input type="checkbox" required><span>Potwierdzam, że podaję wyłącznie swój publiczny adres BTC i kopię 100% SOLO na własny portfel.</span></label>
         <button class="btn" id="submitBtn" type="submit">Wyślij zgłoszenie do floty SATURN</button>
         <div id="result" role="status" aria-live="polite"></div>
@@ -292,19 +291,22 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',(
   setTimeout(()=>st.textContent='',2500);
 }));
 function drawMiners(list,stats){
-  const declared=list.reduce((sum,m)=>{const value=Number(m.hashrate_th);return sum+(Number.isFinite(value)?value:0)},0);
-  document.getElementById('declaredPower').textContent=declared.toFixed(2)+' TH/s';
-  const rate=Number(stats.hashrate5m);document.getElementById('totalPower').textContent=stats.hashrate5m==null||!Number.isFinite(rate)?'Brak danych':(rate/1e12).toFixed(2)+' TH/s';
-  // Moc na zywo pochodzi z CKPool.
-  // Nie zastepuj statystyki CKPool deklarowana moca.
+  const rate1hr=Number(stats.hashrate1hr);
+  document.getElementById('totalPower1hr').textContent=stats.hashrate1hr==null||!Number.isFinite(rate1hr)?'Brak danych':(rate1hr/1e12).toFixed(2)+' TH/s';
+  const rate5m=Number(stats.hashrate5m);
+  document.getElementById('totalPower').textContent=stats.hashrate5m==null||!Number.isFinite(rate5m)?'Brak danych':(rate5m/1e12).toFixed(2)+' TH/s';
   document.getElementById('registeredCount').textContent=Number(stats.registered_count??list.length);
   document.getElementById('onlineCount').textContent=Number(stats.workers??0);
   const tb=document.getElementById('minersList');
-  tb.innerHTML='';
+  tb.replaceChildren();
   list.forEach(m=>{
     const tr=document.createElement('tr');
-    const status=m.live_available?(m.online?'Online · CKPool':'Offline · CKPool'):'Brak danych CKPool';tr.innerHTML=`<td>${m.miner_name||'Koparka'}</td><td>${Number(m.hashrate_th||0).toFixed(2)} TH/s</td><td><span class="tag">${status}</span></td>`;
-    tb.appendChild(tr);
+    const name=document.createElement('td');name.textContent=m.miner_name||'Koparka';
+    const power=document.createElement('td');power.textContent=m.hashrate_th==null?'—':Number(m.hashrate_th).toFixed(2)+' TH/s';
+    const statusCell=document.createElement('td');
+    const tag=document.createElement('span');tag.className='tag';
+    tag.textContent=m.live_available?(m.online?'Online · CKPool':'Offline · CKPool'):'Brak danych CKPool';
+    statusCell.appendChild(tag);tr.append(name,power,statusCell);tb.appendChild(tr);
   });
 }
 async function loadStats(){
@@ -367,14 +369,13 @@ document.getElementById('form').addEventListener('submit',async e=>{
   const resEl=document.getElementById('result');
   const btn=document.getElementById('submitBtn');
   const btc=document.getElementById('btc').value.trim();
-  const hash=Number(document.getElementById('hash').value);
   btn.disabled=true;
   resEl.textContent='Wysyłanie...';
   try{
     const r=await fetch(REG_API,{
       method:'POST',
       headers:{'Content-Type':'application/json',apikey:KEY},
-      body:JSON.stringify({miner_name:document.getElementById('name').value.trim(),btc_address:btc,hashrate_th:hash})
+      body:JSON.stringify({miner_name:document.getElementById('name').value.trim(),btc_address:btc})
     });
     const d=await r.json().catch(()=>({}));
     if(!r.ok){resEl.textContent=d.error||'Błąd '+r.status;return}
@@ -396,7 +397,7 @@ const i18n={
     heroDesc:"Społeczność niezależnych górników solo Bitaxe. Każdy kopie 100% SOLO na swój własny portfel BTC, a na stronie łączymy naszą wspólną moc floty!",
     heroBtnReg:"⚡ Zarejestruj koparkę",
     heroBtnTg:"💬 Dołącz do Telegrama",
-    lblDeclared:"Moc zgłoszona floty",
+    lblHour:"Moc CKPool (ostatnia godzina)",
     lblPower:"Moc CKPool (ostatnie 5 min)",
     lblCount:"Zarejestrowane koparki",
     regTitle:"⚡ Konfiguracja CKPool & Rejestracja koparki",
@@ -411,7 +412,7 @@ const i18n={
     heroDesc:"Global community of Bitaxe solo miners. Everyone mines 100% SOLO to their own BTC wallet while combining our fleet power!",
     heroBtnReg:"⚡ Register Miner",
     heroBtnTg:"💬 Join Telegram",
-    lblDeclared:"Declared fleet hashrate",
+    lblHour:"CKPool hashrate (last hour)",
     lblPower:"CKPool Hashrate (last 5 min)",
     lblCount:"Registered Miners",
     regTitle:"⚡ CKPool Setup & Miner Registration",
@@ -426,7 +427,7 @@ const i18n={
     heroDesc:"Globale Community von Bitaxe-Solo-Minern. Jeder mint 100% SOLO auf seine eigene BTC-Wallet, während wir unsere Gesamtleistung gemeinsam anzeigen!",
     heroBtnReg:"⚡ Miner registrieren",
     heroBtnTg:"💬 Telegram beitreten",
-    lblDeclared:"Gemeldete Flotten-Hashrate",
+    lblHour:"CKPool-Hashrate (letzte Stunde)",
     lblPower:"CKPool-Hashrate (letzte 5 Minuten)",
     lblCount:"Registrierte Miner",
     regTitle:"⚡ CKPool-Setup & Miner-Registrierung",
@@ -444,7 +445,7 @@ function setLang(l,btn){
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
-  ['heroDesc','heroBtnReg','heroBtnTg','lblDeclared','lblPower','lblCount','regTitle','listTitle'].forEach(k=>{
+  ['heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','regTitle','listTitle'].forEach(k=>{
     if(document.getElementById(k))document.getElementById(k).textContent=t[k];
   });
   document.getElementById('faq-title').textContent=t.faqTitle;
