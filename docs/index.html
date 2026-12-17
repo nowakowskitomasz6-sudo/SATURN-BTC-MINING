@@ -146,6 +146,22 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
 .saturn-cube-glow{width:75%;transform:translateY(135px)}
 }
 </style>
+<style>
+.saturn-vision{max-width:31rem;margin:0 0 20px;border:1px solid #ecb952;border-radius:17px;background:radial-gradient(ellipse at 0 0,#64370e80,transparent 65%),#050811ed;color:#fff4dc;box-shadow:0 5px 0 #5c3717,0 12px 24px #0007}
+.saturn-vision summary{cursor:pointer;list-style:none;padding:15px 18px;display:grid;gap:6px;border-radius:inherit}
+.saturn-vision summary::-webkit-details-marker{display:none}
+.saturn-vision summary:focus-visible{outline:3px solid white;outline-offset:3px}
+.saturn-vision .vision-top,.saturn-vision .vision-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#ffda8b;font-size:.76rem;letter-spacing:.08em;font-weight:700}
+.saturn-vision strong{font-size:clamp(2rem,5vw,3rem);line-height:1.1;color:#ffcc67;text-shadow:0 2px #87451e,0 0 20px #ff96004d}
+.saturn-vision .vision-foot{margin-top:5px;border-top:1px solid #ffce7440;padding-top:9px;letter-spacing:.04em}
+#visionMore::after{content:" ▾"}
+.saturn-vision[open] #visionMore::after{content:" ▴"}
+#visionMath{padding:0 18px 16px;line-height:1.5;font-size:.93rem}
+@media(prefers-reduced-motion:no-preference){
+ .saturn-vision{animation:visionGlow 3.8s ease-in-out infinite alternate}
+ @keyframes visionGlow{to{border-color:#ffe8b0;box-shadow:0 5px 0 #80501f,0 0 22px #ffae004d}}
+}
+</style>
 </head>
 <body>
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
@@ -166,6 +182,15 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
 <main class="wrap">
   <section class="hero">
     <div>
+      <details class="saturn-vision">
+        <summary>
+          <span class="vision-top"><span>🪐 SATURN VISION</span><span id="visionTag"></span></span>
+          <strong id="visionGoal"></strong>
+          <span id="visionDay"></span>
+          <span class="vision-foot"><span id="visionPlus"></span><span id="visionMore"></span></span>
+        </summary>
+        <div id="visionMath"></div>
+      </details>
       <div class="eyebrow">GLOBAL SOLO MINERS · 100% OWN WALLET</div>
       <h1>SATURN<br>BTC MINING</h1>
       <p class="muted" id="heroDesc">Społeczność niezależnych górników solo Bitaxe. Każdy kopie 100% SOLO na swój własny portfel BTC, a na stronie łączymy naszą wspólną moc floty!</p>
@@ -394,6 +419,12 @@ document.getElementById('form').addEventListener('submit',async e=>{
 });
 const i18n={
   pl:{
+    visionTag:"MOC PRZYCIĄGANIA",
+    visionGoal:"Cel • 6,94 EH/s",
+    visionDay:"Średnio 1 blok na dobę dla całej społeczności",
+    visionPlus:"+1 BEZ KOŃCA",
+    visionMore:"Jak to liczymy?",
+    visionMath:"Przykład przy mocy sieci 1 000 EH/s i średnio 144 blokach na dobę. 1 000 ÷ 144 ≈ 6,94 EH/s. To cel dla sumy mocy koparek. Wyniki są losowe i zależą od trudności sieci. Każdy kopie solo na własny adres BTC, bez wspólnej wypłaty.",
     heroDesc:"Społeczność niezależnych górników solo Bitaxe. Każdy kopie 100% SOLO na swój własny portfel BTC, a na stronie łączymy naszą wspólną moc floty!",
     heroBtnReg:"⚡ Zarejestruj koparkę",
     heroBtnTg:"💬 Dołącz do Telegrama",
@@ -410,6 +441,12 @@ const i18n={
     ]
   },
   en:{
+    visionTag:"POWER OF ATTRACTION",
+    visionGoal:"Goal • 6.94 EH/s",
+    visionDay:"One block a day on average across the community",
+    visionPlus:"+1 FOREVER",
+    visionMore:"How it works",
+    visionMath:"Assuming a network hashrate of 1,000 EH/s and an average of 144 blocks per day, 1,000 ÷ 144 ≈ 6.94 EH/s. This target covers all miners combined. Results vary with luck and network difficulty. Everyone mines solo to their own BTC address with no shared payout.",
     heroDesc:"Global community of Bitaxe solo miners. Everyone mines 100% SOLO to their own BTC wallet while combining our fleet power!",
     heroBtnReg:"⚡ Register Miner",
     heroBtnTg:"💬 Join Telegram",
@@ -426,6 +463,12 @@ const i18n={
     ]
   },
   de:{
+    visionTag:"ANZIEHUNGSKRAFT",
+    visionGoal:"Ziel • 6,94 EH/s",
+    visionDay:"Im Schnitt ein Block pro Tag für die gesamte Community",
+    visionPlus:"+1 OHNE ENDE",
+    visionMore:"Zur Berechnung",
+    visionMath:"Beispiel mit 1.000 EH/s im Netzwerk und durchschnittlich 144 Blöcken pro Tag. 1.000 ÷ 144 ≈ 6,94 EH/s. Das Ziel gilt für die Summe aller Hashraten. Die Ergebnisse hängen vom Zufall und der Netzwerkschwierigkeit ab. Alle minen solo auf ihre eigene BTC-Adresse, ohne gemeinsame Auszahlung.",
     heroDesc:"Globale Community von Bitaxe-Solo-Minern. Jeder mint 100% SOLO auf seine eigene BTC-Wallet, während wir unsere Gesamtleistung gemeinsam anzeigen!",
     heroBtnReg:"⚡ Miner registrieren",
     heroBtnTg:"💬 Telegram beitreten",
@@ -448,7 +491,7 @@ function setLang(l,btn){
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
-  ['heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','lblAddresses','regTitle','listTitle'].forEach(k=>{
+  ['visionTag','visionGoal','visionDay','visionPlus','visionMore','visionMath','heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','lblAddresses','regTitle','listTitle'].forEach(k=>{
     if(document.getElementById(k))document.getElementById(k).textContent=t[k];
   });
   document.getElementById('faq-title').textContent=t.faqTitle;
