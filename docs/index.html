@@ -347,26 +347,46 @@ setInterval(()=>{loadStats();},30000);
 const readings=[];
 let axeRows=[],axeError=false,scrollPause=0;
 const box=document.getElementById('liveLog');
-let scrollFrame=0, resumeScroll=0, lastLiveId=null;
-function followLogs(){
+let scrollFrame=0,resumeScroll=0,previousIds=[],lastOutput='';
+let lastTick=0,velocity=0,fraction=0;
+const reducedLogs=matchMedia('(prefers-reduced-motion: reduce)');
+box.style.overflowAnchor='none';
+function stopLogs(){
   cancelAnimationFrame(scrollFrame);
-  if(Date.now()<scrollPause)return;
-  const end=box.scrollHeight-box.clientHeight;
-  const start=Math.min(end,Math.max(box.scrollTop,end-2*box.clientHeight));
-  if(start>=end || matchMedia('(prefers-reduced-motion: reduce)').matches){
-    box.scrollTop=end;
+  scrollFrame=lastTick=0;
+}
+function advanceLogs(t){
+  scrollFrame=0;
+  if(Date.now()<scrollPause || !previousIds.length)return;
+  if(Date.now()-axeRows.at(-1)?.time>=10000){renderStream();return}
+  const gap=box.scrollHeight-box.clientHeight-box.scrollTop;
+  if(reducedLogs.matches || gap<=1){
+    box.scrollTop=box.scrollHeight;
+    lastTick=velocity=fraction=0;
     return;
   }
-  const began=performance.now();
-  function advance(t){
-    const p=Math.min(1,Math.max(0,(t-began)/600));
-    box.scrollTop=start+(end-start)*p;
-    if(p<1)scrollFrame=requestAnimationFrame(advance);
-  }
-  scrollFrame=requestAnimationFrame(advance);
+  // Keep a few seconds of real lines in reserve between batches.
+  const dt=lastTick?Math.min(0.1,(t-lastTick)/1000):0;
+  lastTick=t;
+  const target=gap/5;
+  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/1.2)):target;
+  fraction+=Math.min(velocity,gap/1.5)*dt;
+  const step=Math.floor(fraction);
+  if(step){box.scrollTop+=step;fraction-=step}
+  scrollFrame=requestAnimationFrame(advanceLogs);
 }
-for(const event of ['touchstart','wheel','pointerdown']){
-  box.addEventListener(event,()=>{scrollPause=Date.now()+8000;cancelAnimationFrame(scrollFrame);clearTimeout(resumeScroll);resumeScroll=setTimeout(followLogs,8010)},{passive:true});
+function followLogs(){
+  if(!scrollFrame && previousIds.length && Date.now()>=scrollPause)
+    scrollFrame=requestAnimationFrame(advanceLogs);
+}
+function pauseLogs(){
+  scrollPause=Date.now()+8000;
+  stopLogs();
+  clearTimeout(resumeScroll);
+  resumeScroll=setTimeout(()=>{renderStream();followLogs()},8010);
+}
+for(const event of ['touchstart','touchmove','wheel','pointerdown']){
+  box.addEventListener(event,pauseLogs,{passive:true});
 }
 function recordPool(d){
   const rate=Number(d.hashrate5m);
@@ -396,23 +416,37 @@ function renderStream(){
   const lines=live?visibleRows.map(x=>'['+clock(x.time)+'] '+(x.miner||'Bitaxe')+': '+String(x.line||'').replace(/\x1b?\[[0-9;]*m/g,'')):
     recent?pool.map(x=>'['+clock(x.time)+'] CKPool · '+x.rate+' TH/s'):[labels[4]];
   const output=lines.join('\n');
-  if(box.textContent!==output){
-    cancelAnimationFrame(scrollFrame);
-    const anchor=visibleRows.findIndex(x=>x.id===lastLiveId);
-    const distance=box.scrollHeight-box.scrollTop;
-    const previous=box.scrollTop;
+  if(live && previousIds.length && now<scrollPause)return;
+  if(output===lastOutput && live===Boolean(previousIds.length))return;
+  lastOutput=output;
+  if(!live){
+    stopLogs();
+    previousIds=[];
+    velocity=fraction=0;
     box.textContent=output;
-    lastLiveId=visibleRows.at(-1)?.id??null;
-    if(now<scrollPause){box.scrollTop=previous;return}
-    if(anchor<0){box.scrollTop=box.scrollHeight;return}
-    const range=document.createRange();
-    range.setStart(box.firstChild,lines.slice(0,anchor+1).join('\n').length);
-    range.collapse(true);
-    const bottom=range.getBoundingClientRect().bottom;
-    const padding=parseFloat(getComputedStyle(box).paddingBottom);
-    box.scrollTop+=bottom-box.getBoundingClientRect().top+padding-distance;
-    followLogs();
+    box.scrollTop=box.scrollHeight;
+    return;
   }
+  // Keep the first retained row fixed as older entries leave the window.
+  const index=previousIds.indexOf(visibleRows[0].id);
+  const oldTop=box.scrollTop;
+  const removed=index>0?box.children[index].offsetTop-box.children[0].offsetTop:0;
+  const nodes=lines.map(line=>{
+    const row=document.createElement('span');
+    row.style.display='block';
+    row.textContent=line;
+    return row;
+  });
+  box.replaceChildren(...nodes);
+  previousIds=visibleRows.map(row=>row.id);
+  if(index<0){
+    velocity=fraction=0;
+    const reserve=Math.min(30,nodes.length);
+    box.scrollTop=Math.max(0,nodes[nodes.length-reserve].offsetTop-nodes[0].offsetTop-box.clientHeight);
+  }else{
+    box.scrollTop=Math.max(0,oldTop-removed);
+  }
+  followLogs();
 }
 async function loadLiveLogs(){
   try{
@@ -426,7 +460,7 @@ async function loadLiveLogs(){
   renderStream();
   setTimeout(loadLiveLogs,!axeError && Date.now()-axeRows.at(-1)?.time<10000?750:15000);
 }
-setInterval(renderStream,3000);
+setInterval(renderStream,1000);
 loadLiveLogs();
 document.getElementById('form').addEventListener('submit',async e=>{
   e.preventDefault();
