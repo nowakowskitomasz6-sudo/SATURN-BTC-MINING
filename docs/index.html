@@ -339,56 +339,63 @@ async function loadStats(){
     const r=await fetch(STAT_API,{headers:{apikey:KEY}});
     if(!r.ok)return;
     const d=await r.json();
-    if(Array.isArray(d.miners))drawMiners(d.miners,d);
+    if(Array.isArray(d.miners)){drawMiners(d.miners,d);recordPool(d);}
   }catch(e){}
 }
 loadStats();
 setInterval(()=>{loadStats();},30000);
-let lastLogId=0;
-// Continuous visual scroll of real, already received logs (never invent entries).
-let liveLogAutoPauseUntil=0;
-const liveLogBox=document.getElementById('liveLog');
-if(liveLogBox){
-  ['touchstart','wheel','pointerdown'].forEach(eventName=>{
-    liveLogBox.addEventListener(eventName,()=>{liveLogAutoPauseUntil=Date.now()+8000},{passive:true});
-  });
-  setInterval(()=>{
-    if(Date.now()<liveLogAutoPauseUntil || liveLogBox.scrollHeight<=liveLogBox.clientHeight+2)return;
-    const bottom=liveLogBox.scrollHeight-liveLogBox.clientHeight;
-    if(liveLogBox.scrollTop>=bottom-2)liveLogBox.scrollTop=0;
-    else liveLogBox.scrollTop+=11;
-  },60);
+const readings=[];
+let axeRows=[],axeError=false,scrollPause=0;
+const box=document.getElementById('liveLog');
+for(const event of ['touchstart','wheel','pointerdown']){
+  box.addEventListener(event,()=>scrollPause=Date.now()+8000,{passive:true});
 }
-async function loadLiveLogs(){
-  const logEl=document.getElementById('liveLog');
-  const statusEl=document.getElementById('liveStatus');
-  try{
-    const r=await fetch(LOG_API,{cache:'no-store'});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const d=await r.json();
-    const logs=Array.isArray(d.logs)?d.logs:[];
-    if(!logs.length){
-      if(lastLogId===0)logEl.textContent='Oczekiwanie na logi z koparki...';
-      statusEl.textContent='POŁĄCZONO · OCZEKIWANIE NA LOGI';
-      return;
-    }
-    const newest=Number(logs[logs.length-1].id)||0;
-    if(newest!==lastLogId){
-      lastLogId=newest;
-      logEl.textContent=logs.slice(-70).map(row=>{
-        const t=new Date(row.created_at).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-        return '['+t+'] '+String(row.miner||'Bitaxe')+': '+String(row.line||'');
-      }).join(String.fromCharCode(10));
-      requestAnimationFrame(()=>{if(Date.now()>=liveLogAutoPauseUntil)logEl.scrollTop=0;});
-    }
-    const age=Math.max(0,Math.floor((Date.now()-new Date(logs[logs.length-1].created_at).getTime())/1000));
-    statusEl.textContent=age<10?'STRUMIEŃ AKTYWNY · OSTATNI LOG '+age+' s TEMU':'OCZEKIWANIE NA NOWE LOGI · OSTATNI '+age+' s TEMU';
-  }catch(e){
-    statusEl.textContent='BRAK POŁĄCZENIA Z PODGLĄDEM LOGÓW';
+function recordPool(d){
+  const rate=Number(d.hashrate5m);
+  if(d.hashrate5m==null||!Number.isFinite(rate))return;
+  readings.push({time:Date.now(),rate:(rate/1e12).toFixed(2)});
+  if(readings.length>10)readings.shift();
+  renderStream();
+}
+function renderStream(){
+  const labels={
+    pl:['LOGI KOPAREK','Brak nowych logów AxeOS','Ostatni wpis','Nie udało się pobrać logów AxeOS','Oczekiwanie na dane','Odczyty CKPool co 30 s · średnia z 5 min','Logi AxeOS na żywo'],
+    en:['MINER LOGS','No new AxeOS logs','Last entry','AxeOS logs unavailable','Waiting for data','CKPool readings every 30 s · 5 min average','Live AxeOS logs'],
+    de:['MINER-LOGS','Keine neuen AxeOS-Logs','Letzter Eintrag','AxeOS-Logs nicht verfügbar','Warten auf Daten','CKPool alle 30 s · 5-Minuten-Mittel','AxeOS-Logs in Echtzeit']
+  }[currentLang];
+  const status=document.getElementById('liveStatus');
+  const last=axeRows.at(-1)?.time;
+  const now=Date.now();
+  const live=!axeError && last<=now+5000 && now-last<10000;
+  const pool=readings.filter(x=>now-x.time<300000);
+  const recent=pool.length && now-pool.at(-1).time<65000;
+  const clock=t=>new Date(t).toLocaleTimeString(currentLang);
+  document.querySelector('#saturnLivePanel h2').textContent=live?'SATURN LIVE | '+labels[0]:recent?'SATURN | CKPool':'SATURN | AxeOS';
+  status.style.color=live?'#66f5a5':'#ffd072';
+  status.textContent=live?labels[6]:(axeError?labels[3]:labels[1])+(last?' · '+labels[2]+' '+new Date(last).toLocaleString(currentLang):'');
+  document.querySelector('#saturnLivePanel p').textContent=live?'AxeOS':recent?labels[5]:'';
+  const lines=live?axeRows.filter(x=>now-x.time<60000).map(x=>'['+clock(x.time)+'] '+(x.miner||'Bitaxe')+': '+String(x.line||'').replace(/\x1b?\[[0-9;]*m/g,'')):
+    recent?pool.map(x=>'['+clock(x.time)+'] CKPool · '+x.rate+' TH/s'):[labels[4]];
+  const output=lines.join('\n');
+  if(box.textContent!==output){
+    box.textContent=output;
+    if(now>=scrollPause)box.scrollTop=box.scrollHeight;
   }
 }
+async function loadLiveLogs(){
+  try{
+    const r=await fetch(LOG_API,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error();
+    const d=await r.json();
+    if(!Array.isArray(d.logs))throw Error();
+    axeRows=d.logs.map(x=>({...x,time:Date.parse(x.created_at)})).filter(x=>Number.isFinite(x.time)).sort((a,b)=>a.time-b.time).slice(-70);
+    axeError=false;
+  }catch{axeError=true}
+  renderStream();
+  setTimeout(loadLiveLogs,!axeError && Date.now()-axeRows.at(-1)?.time<10000?1500:15000);
+}
+setInterval(renderStream,3000);
 loadLiveLogs();
-setInterval(loadLiveLogs,1500);
 document.getElementById('form').addEventListener('submit',async e=>{
   e.preventDefault();
   const resEl=document.getElementById('result');
@@ -488,6 +495,7 @@ const i18n={
 let currentLang='pl';
 function setLang(l,btn){
   currentLang=l;
+  renderStream();
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
