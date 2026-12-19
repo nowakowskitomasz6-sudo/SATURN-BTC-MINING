@@ -368,9 +368,9 @@ function advanceLogs(t){
   // Keep a few seconds of real lines in reserve between batches.
   const dt=lastTick?Math.min(0.1,(t-lastTick)/1000):0;
   lastTick=t;
-  const target=gap/5;
-  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/1.2)):target;
-  fraction+=Math.min(velocity,gap/1.5)*dt;
+  const target=gap/2.5;
+  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.6)):target;
+  fraction+=Math.min(velocity,gap/0.75)*dt;
   const step=Math.floor(fraction);
   if(step){box.scrollTop+=step;fraction-=step}
   scrollFrame=requestAnimationFrame(advanceLogs);
