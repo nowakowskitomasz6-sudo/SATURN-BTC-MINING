@@ -226,6 +226,11 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
       <div class="saturn-stats-item"><div class="label" id="lblCount">Koparki potwierdzone w CKPool</div><div class="number" id="registeredCount">0</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblAddresses">Adresy BTC</div><div class="number" id="onlineCount">—</div></div>
     </div>
+    <div class="saturn-stats-item" style="display:flex;align-items:center;gap:8px;margin-top:9px">
+      <span aria-hidden="true" style="width:9px;height:9px;border-radius:50%;background:#ffcf56;flex:none"></span>
+      <span id="lblPending" class="label">Zgłoszenia oczekujące na weryfikację</span>
+      <strong id="pendingCount" aria-live="polite" style="margin-left:auto;color:#ffcf56;font-size:19px">—</strong>
+    </div>
     <div class="saturn-stats-reward"><span>Nagroda za blok BTC</span><strong>100% SOLO</strong><small>Bezpośrednio na Twój portfel</small></div>
   </div>
 </section>
@@ -337,10 +342,11 @@ function drawMiners(list,stats){
 async function loadStats(){
   try{
     const r=await fetch(STAT_API,{headers:{apikey:KEY}});
-    if(!r.ok)return;
+    if(!r.ok)throw Error();
     const d=await r.json();
+    document.getElementById('pendingCount').textContent=Number.isSafeInteger(d.pending_count)&&d.pending_count>=0?d.pending_count:'—';
     if(Array.isArray(d.miners)){drawMiners(d.miners,d);recordPool(d);}
-  }catch(e){}
+  }catch(e){document.getElementById('pendingCount').textContent='—'}
 }
 loadStats();
 setInterval(()=>{loadStats();},30000);
@@ -505,6 +511,7 @@ const i18n={
     lblPower:"Moc CKPool (ostatnie 5 min)",
     lblCount:"Koparki potwierdzone w CKPool",
     lblAddresses:"Adresy BTC",
+    lblPending:"Zgłoszenia oczekujące na weryfikację",
     regTitle:"⚡ Konfiguracja CKPool & Rejestracja koparki",
     listTitle:"🐆 Zgłoszone urządzenia (Pantery)",
     faqTitle:"❓ Często zadawane pytania (FAQ)",
@@ -527,6 +534,7 @@ const i18n={
     lblPower:"CKPool Hashrate (last 5 min)",
     lblCount:"Miners confirmed by CKPool",
     lblAddresses:"BTC addresses",
+    lblPending:"Registrations awaiting verification",
     regTitle:"⚡ CKPool Setup & Miner Registration",
     listTitle:"🐆 Registered Devices (Panthers)",
     faqTitle:"❓ Frequently Asked Questions (FAQ)",
@@ -549,6 +557,7 @@ const i18n={
     lblPower:"CKPool-Hashrate (letzte 5 Minuten)",
     lblCount:"Von CKPool bestätigte Miner",
     lblAddresses:"BTC-Adressen",
+    lblPending:"Anmeldungen zur Prüfung",
     regTitle:"⚡ CKPool-Setup & Miner-Registrierung",
     listTitle:"🐆 Registrierte Geräte (Panther)",
     faqTitle:"❓ Häufig gestellte Fragen (FAQ)",
@@ -565,7 +574,7 @@ function setLang(l,btn){
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
   const t=i18n[l]||i18n.pl;
-  ['visionTag','visionGoal','visionDay','visionPlus','visionMore','visionMath','heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','lblAddresses','regTitle','listTitle'].forEach(k=>{
+  ['visionTag','visionGoal','visionDay','visionPlus','visionMore','visionMath','heroDesc','heroBtnReg','heroBtnTg','lblHour','lblPower','lblCount','lblAddresses','lblPending','regTitle','listTitle'].forEach(k=>{
     if(document.getElementById(k))document.getElementById(k).textContent=t[k];
   });
   document.getElementById('faq-title').textContent=t.faqTitle;
