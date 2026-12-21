@@ -162,7 +162,14 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
  @keyframes visionGlow{to{border-color:#ffe8b0;box-shadow:0 5px 0 #80501f,0 0 22px #ffae004d}}
 }
 </style>
-</head>
+<style>
+#poolHint{margin:0;font-size:.94rem;line-height:1.45;color:#cbd5e1}
+#poolHint[data-state=active]{color:#86efac}
+#poolHint[data-state=missing],#poolHint[data-state=invalid],#poolHint[data-state=idle]{color:#fca5a5}
+#poolHint[data-state=unavailable]{color:#fde68a}
+#submitBtn:disabled{opacity:.52;cursor:not-allowed}
+#checkBtn,#submitBtn{white-space:normal;max-width:100%;min-height:46px}
+</style></head>
 <body>
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
 <header class="top wrap">
@@ -260,9 +267,11 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
       <form id="form">
         <label>Nazwa widoczna w SATURN (opcjonalnie)<input id="name" type="text" placeholder="Opcjonalny podpis, np. Pantera" maxlength="60" oninput="updateWorkerPreview()"></label>
         <label>Twój publiczny adres Bitcoin (BTC)<input id="btc" type="text" placeholder="bc1q..." required oninput="updateWorkerPreview()"></label>
+        <button type="button" class="btn" id="checkBtn" aria-describedby="poolHint">Sprawdź moją koparkę</button>
+        <p id="poolHint" role="status" aria-live="polite"></p>
         <div id="ckLiveWrap" style="display:none;font-size:.88rem"><a id="ckLiveLink" href="#" target="_blank" style="color:var(--gold);font-weight:700">🔎 Sprawdź swoją koparkę na żywo w CKPool →</a></div>
         <label class="check"><input type="checkbox" required><span>Potwierdzam, że podaję wyłącznie swój publiczny adres BTC i kopię 100% SOLO na własny portfel.</span></label>
-        <button class="btn" id="submitBtn" type="submit">Wyślij zgłoszenie do floty SATURN</button>
+        <button class="btn" id="submitBtn" disabled type="submit">Wyślij zgłoszenie do floty SATURN</button>
         <div id="result" role="status" aria-live="polite"></div>
       </form>
       <div style="margin-top:14px"><a class="btn btn-tg" href="https://t.me/saturnbtcmining" target="_blank" style="width:100%;text-align:center">💬 Czat społeczności: t.me/saturnbtcmining</a></div>
@@ -311,7 +320,7 @@ function updateWorkerPreview(){
   const nm=(document.getElementById('name').value.trim()||'Bitaxe').replace(/[^a-zA-Z0-9_-]/g,'');
   document.getElementById('cWorker').textContent=(btc||'TWÓJ_ADRES_BTC')+'.'+(nm||'Bitaxe');
   const w=document.getElementById('ckLiveWrap'),l=document.getElementById('ckLiveLink');
-  if(btc.length>20){w.style.display='block';l.href='https://raw.stats.ckpool.org/users/'+encodeURIComponent(btc)}
+  if(btc.length>20 && poolState==='active' && checkedAddress===btc){w.style.display='block';l.href='https://raw.stats.ckpool.org/users/'+encodeURIComponent(btc)}
   else{w.style.display='none'}
 }
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
@@ -484,12 +493,53 @@ async function loadLiveLogs(){
 }
 setInterval(renderStream,1000);
 loadLiveLogs();
+const checkBtn=document.getElementById('checkBtn'), joinBtn=document.getElementById('submitBtn'), btcInput=document.getElementById('btc');
+let poolState='start',checkedAddress='',sequence=0,sending=false;
+const copyPool={
+ pl:['Sprawdź moją koparkę','Dołącz do SATURN','Podaj publiczny adres BTC bez nazwy workera. Sprawdzenie w CKPool nie zapisuje zgłoszenia.','Sprawdzam w CKPool…','🟢 CKPool potwierdza aktywność. Zaznacz zgodę i dołącz do SATURN.','🔴 CKPool nie widzi statystyk. Sprawdź w AxeOS, czy używasz solo.ckpool.org i tego samego adresu przed kropką w Stratum User. Po pierwszym zaakceptowanym udziale sprawdź ponownie.','🔴 CKPool zna adres, ale nie pokazuje aktywności. Sprawdź połączenie koparki i zaakceptowane udziały.','Nie udało się połączyć z CKPool przez SATURN. Spróbuj ponownie za chwilę.','Wpisz publiczny adres BTC bez kropki i nazwy workera.'],
+ en:['Check my miner','Join SATURN','Enter your public BTC address without a worker name. Checking CKPool does not register you.','Checking CKPool…','🟢 CKPool confirms activity. Tick the box and join SATURN.','🔴 No CKPool record. In AxeOS check solo.ckpool.org and the BTC address before the dot in Stratum User. Try again after an accepted share.','🔴 Known address, no activity. Check the miner connection and accepted shares.','Could not reach CKPool through SATURN. Please retry shortly.','Enter a public BTC address without a dot or worker name.'],
+ de:['Meinen Miner prüfen','SATURN beitreten','Öffentliche BTC-Adresse ohne Worker-Namen eingeben. Die Prüfung bei CKPool erfolgt ohne Anmeldung.','CKPool wird geprüft…','🟢 CKPool bestätigt Aktivität. Kästchen ankreuzen und SATURN beitreten.','🔴 Kein Eintrag bei CKPool. Prüfe solo.ckpool.org und die BTC-Adresse vor dem Punkt in Stratum User in AxeOS. Nach dem ersten akzeptierten Share erneut prüfen.','🔴 Adresse bekannt, keine Aktivität. Verbindung und akzeptierte Shares prüfen.','CKPool über SATURN nicht erreichbar. Bitte später erneut versuchen.','Öffentliche BTC-Adresse ohne Punkt oder Worker-Namen eingeben.']
+};
+function renderCheck(){
+ const c=copyPool[currentLang]||copyPool.pl;
+ const hint=document.getElementById('poolHint');
+ hint.dataset.state=poolState;
+ hint.textContent=c[({start:2,busy:3,active:4,missing:5,idle:6,unavailable:7,invalid:8})[poolState]];
+ checkBtn.textContent=poolState==='busy'?c[3]:c[0];
+ checkBtn.disabled=sending||poolState==='busy';
+ joinBtn.textContent=c[1];
+ joinBtn.disabled=sending||poolState!=='active'||checkedAddress!==btcInput.value.trim();
+ updateWorkerPreview();
+}
+function resetCheck(){
+ sequence++;poolState='start';checkedAddress='';renderCheck();
+}
+btcInput.addEventListener('input',()=>{resetCheck();document.getElementById('result').textContent=''});
+checkBtn.addEventListener('click',async()=>{
+ const address=btcInput.value.trim(),id=++sequence;
+ document.getElementById('result').textContent='';
+ checkedAddress='';
+ if(!/^(bc1[a-z0-9]{11,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(address)){
+   poolState='invalid';renderCheck();btcInput.focus();return;
+ }
+ poolState='busy';renderCheck();
+ try{
+  const response=await fetch(REG_API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},signal:AbortSignal.timeout(14000),body:JSON.stringify({action:'check',check_address:address})});
+  const data=await response.json();
+  if(id!==sequence)return;
+  if(address!==btcInput.value.trim()){resetCheck();return}
+  poolState=response.ok&&['active','missing','idle'].includes(data.verification)?data.verification:'unavailable';
+  if(poolState==='active')checkedAddress=address;
+ }catch{if(id!==sequence)return;poolState='unavailable'}
+ renderCheck();
+});
 document.getElementById('form').addEventListener('submit',async e=>{
   e.preventDefault();
   const resEl=document.getElementById('result');
   const btn=document.getElementById('submitBtn');
   const btc=document.getElementById('btc').value.trim();
-  btn.disabled=true;
+  if(sending||!btc||poolState!=='active'||btc!==checkedAddress)return;
+  sending=true;btcInput.readOnly=true;renderCheck();
   resEl.textContent='Wysyłanie...';
   try{
     const r=await fetch(REG_API,{
@@ -516,11 +566,11 @@ document.getElementById('form').addEventListener('submit',async e=>{
       'Check solo.ckpool.org and the same BTC address before the dot in AxeOS Stratum User. Wait for accepted shares. No need to resubmit. This page checks every 30 s while open.',
       'Prüfe solo.ckpool.org und dieselbe BTC-Adresse vor dem Punkt im Feld Stratum User in AxeOS. Warte auf akzeptierte Shares. Keine erneute Anmeldung nötig. Die offene Seite prüft alle 30 s.'
     ][i];
-    e.target.reset();
+    e.target.reset();resetCheck();
     updateWorkerPreview();
     loadStats();
   }catch(err){resEl.textContent='Błąd połączenia'}
-  finally{btn.disabled=false}
+  finally{sending=false;btcInput.readOnly=false;renderCheck()}
 });
 const i18n={
   pl:{
@@ -595,7 +645,7 @@ const i18n={
 };
 
 function setLang(l,btn){
-  currentLang=l;
+  currentLang=l;renderCheck();
   if(latestStats)showVerification(latestStats);
   renderStream();
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
