@@ -243,7 +243,8 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
   </div>
 </section>
 <section id="saturnLivePanel" class="card" style="margin:16px 0;background:rgba(3,10,6,.96);border:1px solid #31f36f;box-shadow:0 0 22px #11d95a33">
-  <h2 style="color:#43ff76;font-family:ui-monospace,monospace;margin-bottom:6px">SATURN LIVE | LOGI KOPAREK</h2>
+  <h2 style="color:#43ff76;font-family:ui-monospace,monospace;margin-bottom:6px">SATURN | CKPool + AxeOS</h2>
+  <div id="poolFeed" style="color:#8dfcb0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 ui-monospace,monospace;padding:10px;background:#020805;border-radius:10px;margin-bottom:12px">CKPool…</div>
   <div id="liveStatus" style="color:#66f5a5;font:700 12px/1.5 ui-monospace,Consolas,monospace;margin-bottom:8px">OCZEKIWANIE NA PRZEKAŹNIK</div>
   <pre id="liveLog" role="log" aria-live="polite" style="margin:0;padding:14px;max-height:260px;overflow:auto;white-space:pre-wrap;border-radius:10px;background:#020805;color:#45ff70;font:13px/1.55 ui-monospace,Consolas,monospace;text-shadow:0 0 6px #1baa51">Oczekiwanie na logi z koparki...</pre>
   <p class="muted" style="margin:8px 0 0">Strumień AxeOS · odświeżanie na bieżąco · adresy BTC i dane dostępowe są ukrywane</p>
@@ -370,12 +371,13 @@ async function loadStats(){
     const d=await r.json();
     document.getElementById('pendingCount').textContent=Number.isSafeInteger(d.pending_count)&&d.pending_count>=0?d.pending_count:'—';
     latestStats=d;showVerification(d);
-    if(Array.isArray(d.miners)){drawMiners(d.miners,d);recordPool(d);}
-  }catch(e){latestStats=null;showVerification(null);document.getElementById('pendingCount').textContent='—'}
+    if(!Array.isArray(d.miners))throw Error();recordPool(d);drawMiners(d.miners,d);
+  }catch(e){latestStats=null;poolDown=true;renderStream();showVerification(null);document.getElementById('pendingCount').textContent='—'}
 }
 loadStats();
 setInterval(()=>{loadStats();},30000);
 const readings=[];
+let poolDown=false;
 let axeRows=[],axeError=false,scrollPause=0;
 const box=document.getElementById('liveLog');
 let scrollFrame=0,resumeScroll=0,previousIds=[],lastOutput='';
@@ -421,8 +423,11 @@ for(const event of ['touchstart','touchmove','wheel','pointerdown']){
 }
 function recordPool(d){
   const rate=Number(d.hashrate5m);
-  if(d.hashrate5m==null||!Number.isFinite(rate))return;
-  readings.push({time:Date.now(),rate:(rate/1e12).toFixed(2)});
+  const time=Date.parse(d.verification_checked_at);
+  poolDown=d.hashrate5m==null||!Number.isFinite(rate)||!Number.isFinite(time);
+  if(poolDown){renderStream();return}
+  if(readings.length && time<=readings.at(-1).time)return;
+  readings.push({time,rate:(rate/1e12).toFixed(2),workers:d.workers??'—',hour:d.hashrate1hr==null?'—':(d.hashrate1hr/1e12).toFixed(2)});
   if(readings.length>10)readings.shift();
   renderStream();
 }
@@ -437,15 +442,24 @@ function renderStream(){
   const now=Date.now();
   const live=!axeError && last<=now+5000 && now-last<10000;
   const pool=readings.filter(x=>now-x.time<300000);
-  const recent=pool.length && now-pool.at(-1).time<65000;
   const clock=t=>new Date(t).toLocaleTimeString(currentLang);
-  document.querySelector('#saturnLivePanel h2').textContent=live?'SATURN LIVE | '+labels[0]:recent?'SATURN | CKPool':'SATURN | AxeOS';
+  const recent=!poolDown && pool.length && now-pool.at(-1).time<65000;
+  const feed=document.getElementById('poolFeed');
+  const current=pool.at(-1);
+  const stale={pl:'Brak świeżego odczytu',en:'No fresh reading',de:'Keine aktuellen Daten'}[currentLang];
+  const summary=recent?'CKPool · 5 min: '+current.rate+' TH/s · 1 h: '+current.hour+' TH/s':'CKPool · '+(poolDown||readings.length?stale:labels[4]);
+  const history=pool.slice(-4).reverse().map(x=>clock(x.time)+'  '+x.rate+' TH/s · '+({pl:'Workery',en:'Workers',de:'Worker'}[currentLang])+': '+x.workers);
+  const content=[summary,...history].join('\n');
+  if(feed.textContent!==content)feed.textContent=content;
+  feed.style.color=recent?'#8dfcb0':'#ffd072';
   status.style.color=live?'#66f5a5':'#ffd072';
   status.textContent=live?labels[6]:(axeError?labels[3]:labels[1])+(last?' · '+labels[2]+' '+new Date(last).toLocaleString(currentLang):'');
-  document.querySelector('#saturnLivePanel p').textContent=live?'AxeOS':recent?labels[5]:'';
+  const caption=document.querySelector('#saturnLivePanel p');
+  if(caption.textContent!==labels[5])caption.textContent=labels[5];
+  box.hidden=!live;
   const visibleRows=live?axeRows.filter(x=>now-x.time<60000):[];
   const lines=live?visibleRows.map(x=>'['+clock(x.time)+'] '+(x.miner||'Bitaxe')+': '+String(x.line||'').replace(/\x1b?\[[0-9;]*m/g,'')):
-    recent?pool.map(x=>'['+clock(x.time)+'] CKPool · '+x.rate+' TH/s'):[labels[4]];
+    [];
   const output=lines.join('\n');
   if(live && previousIds.length && now<scrollPause)return;
   if(output===lastOutput && live===Boolean(previousIds.length))return;
