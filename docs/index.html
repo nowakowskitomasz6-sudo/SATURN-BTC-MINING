@@ -169,7 +169,7 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
 #poolHint[data-state=unavailable]{color:#fde68a}
 #submitBtn:disabled{opacity:.52;cursor:not-allowed}
 #checkBtn,#submitBtn{white-space:normal;max-width:100%;min-height:46px}
-</style></head>
+</style><style>#saturnLivePanel #liveStatus{min-height:3em}</style></head>
 <body>
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
 <header class="top wrap">
@@ -381,7 +381,7 @@ let poolDown=false;
 let axeRows=[],axeError=false,scrollPause=0;
 const box=document.getElementById('liveLog');
 let scrollFrame=0,resumeScroll=0,previousIds=[],lastOutput='';
-let lastTick=0,velocity=0,fraction=0;
+let lastTick=0,velocity=0,fraction=0,logRate=0;
 const reducedLogs=matchMedia('(prefers-reduced-motion: reduce)');
 box.style.overflowAnchor='none';
 function stopLogs(){
@@ -398,12 +398,12 @@ function advanceLogs(t){
     lastTick=velocity=fraction=0;
     return;
   }
-  // Follow the newest lines with a short buffer between batches.
+  // Target two seconds of real rows, smoothing out irregular delivery.
   const dt=lastTick?Math.min(0.1,(t-lastTick)/1000):0;
   lastTick=t;
-  const target=gap/0.22;
-  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.05)):target;
-  fraction+=Math.min(velocity,gap/0.07)*dt;
+  const target=Math.max(logRate*0.55,logRate+(gap-2.2*logRate)*0.45);
+  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.8)):target;
+  fraction+=Math.min(velocity,gap/1.15)*dt;
   const step=Math.floor(fraction);
   if(step){box.scrollTop+=step;fraction-=step}
   scrollFrame=requestAnimationFrame(advanceLogs);
@@ -418,7 +418,7 @@ function pauseLogs(){
   clearTimeout(resumeScroll);
   resumeScroll=setTimeout(()=>{renderStream();followLogs()},3010);
 }
-for(const event of ['touchstart','touchmove','wheel','pointerdown']){
+for(const event of ['touchmove','wheel']){
   box.addEventListener(event,pauseLogs,{passive:true});
 }
 function recordPool(d){
@@ -440,7 +440,7 @@ function renderStream(){
   const status=document.getElementById('liveStatus');
   const last=axeRows.at(-1)?.time;
   const now=Date.now();
-  const live=!axeError && last<=now+5000 && now-last<10000;
+  const live=last<=now+5000 && now-last<10000;
   const pool=readings.filter(x=>now-x.time<300000);
   const clock=t=>new Date(t).toLocaleTimeString(currentLang);
   const recent=!poolDown && pool.length && now-pool.at(-1).time<65000;
@@ -452,8 +452,8 @@ function renderStream(){
   const content=[summary,...history].join('\n');
   if(feed.textContent!==content)feed.textContent=content;
   feed.style.color=recent?'#8dfcb0':'#ffd072';
-  status.style.color=live?'#66f5a5':'#ffd072';
-  status.textContent=live?labels[6]:(axeError?labels[3]:labels[1])+(last?' · '+labels[2]+' '+new Date(last).toLocaleString(currentLang):'');
+  status.style.color=live&&!axeError?'#66f5a5':'#ffd072';
+  status.textContent=live?(axeError?labels[3]:labels[6]):(axeError?labels[3]:labels[1])+(last?' · '+labels[2]+' '+new Date(last).toLocaleString(currentLang):'');
   const caption=document.querySelector('#saturnLivePanel p');
   if(caption.textContent!==labels[5])caption.textContent=labels[5];
   box.hidden=!live;
@@ -476,18 +476,27 @@ function renderStream(){
   const index=previousIds.indexOf(visibleRows[0].id);
   const oldTop=box.scrollTop;
   const removed=index>0?box.children[index].offsetTop-box.children[0].offsetTop:0;
-  const nodes=lines.map(line=>{
+  const nodes=lines.map((line,i)=>{
+    const retained=index>=0?box.children[index+i]:null;
+    if(retained && previousIds[index+i]===visibleRows[i].id && retained.textContent===line)return retained;
     const row=document.createElement('span');
     row.style.display='block';
     row.textContent=line;
     return row;
   });
-  box.replaceChildren(...nodes);
+  const overlap=index<0?0:previousIds.length-index;
+  if(overlap && overlap<=nodes.length && nodes.slice(0,overlap).every((node,i)=>node===box.children[index+i])){
+    for(let i=0;i<index;i++)box.firstElementChild.remove();
+    box.append(...nodes.slice(overlap));
+  }else box.replaceChildren(...nodes);
   previousIds=visibleRows.map(row=>row.id);
+  const first=Math.max(0,visibleRows.findIndex(row=>row.time>=last-12000));
+  const span=Math.max(1,(last-visibleRows[first].time)/1000);
+  const measured=(nodes.at(-1).offsetTop-nodes[first].offsetTop)/span;
+  logRate=Math.max(20,measured);
   if(index<0){
-    velocity=fraction=0;
-    const reserve=Math.min(14,nodes.length);
-    box.scrollTop=Math.max(0,nodes[nodes.length-reserve].offsetTop-nodes[0].offsetTop-box.clientHeight);
+    velocity=logRate;fraction=0;lastTick=0;
+    box.scrollTop=Math.max(0,box.scrollHeight-box.clientHeight-2.5*logRate);
   }else{
     box.scrollTop=Math.max(0,oldTop-removed);
   }
@@ -504,7 +513,7 @@ async function loadLiveLogs(){
   }catch{axeError=true}
   renderStream();
   const fresh=!axeError && Date.now()-axeRows.at(-1)?.time<10000;
-  setTimeout(loadLiveLogs,document.hidden||axeError?15000:fresh?500:5000);
+  setTimeout(loadLiveLogs,document.hidden?15000:axeError?2000:fresh?500:5000);
 }
 setInterval(renderStream,1000);
 loadLiveLogs();
