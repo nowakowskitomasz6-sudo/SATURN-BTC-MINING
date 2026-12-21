@@ -398,12 +398,12 @@ function advanceLogs(t){
     lastTick=velocity=fraction=0;
     return;
   }
-  // Keep a few seconds of real lines in reserve between batches.
+  // Follow the newest lines with a short buffer between batches.
   const dt=lastTick?Math.min(0.1,(t-lastTick)/1000):0;
   lastTick=t;
-  const target=gap/2.5;
-  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.6)):target;
-  fraction+=Math.min(velocity,gap/0.75)*dt;
+  const target=gap/1.1;
+  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.25)):target;
+  fraction+=Math.min(velocity,gap/0.35)*dt;
   const step=Math.floor(fraction);
   if(step){box.scrollTop+=step;fraction-=step}
   scrollFrame=requestAnimationFrame(advanceLogs);
@@ -413,10 +413,10 @@ function followLogs(){
     scrollFrame=requestAnimationFrame(advanceLogs);
 }
 function pauseLogs(){
-  scrollPause=Date.now()+8000;
+  scrollPause=Date.now()+3000;
   stopLogs();
   clearTimeout(resumeScroll);
-  resumeScroll=setTimeout(()=>{renderStream();followLogs()},8010);
+  resumeScroll=setTimeout(()=>{renderStream();followLogs()},3010);
 }
 for(const event of ['touchstart','touchmove','wheel','pointerdown']){
   box.addEventListener(event,pauseLogs,{passive:true});
@@ -486,7 +486,7 @@ function renderStream(){
   previousIds=visibleRows.map(row=>row.id);
   if(index<0){
     velocity=fraction=0;
-    const reserve=Math.min(30,nodes.length);
+    const reserve=Math.min(14,nodes.length);
     box.scrollTop=Math.max(0,nodes[nodes.length-reserve].offsetTop-nodes[0].offsetTop-box.clientHeight);
   }else{
     box.scrollTop=Math.max(0,oldTop-removed);
@@ -503,7 +503,8 @@ async function loadLiveLogs(){
     axeError=false;
   }catch{axeError=true}
   renderStream();
-  setTimeout(loadLiveLogs,!axeError && Date.now()-axeRows.at(-1)?.time<10000?750:15000);
+  const fresh=!axeError && Date.now()-axeRows.at(-1)?.time<10000;
+  setTimeout(loadLiveLogs,document.hidden||axeError?15000:fresh?500:5000);
 }
 setInterval(renderStream,1000);
 loadLiveLogs();
