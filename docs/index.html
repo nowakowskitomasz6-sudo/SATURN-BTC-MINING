@@ -223,7 +223,7 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
     <div class="saturn-stats-grid">
       <div class="saturn-stats-item"><div class="label" id="lblHour">Moc CKPool (ostatnia godzina)</div><div class="number" id="totalPower1hr">— TH/s</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblPower">Moc CKPool (ostatnie 5 min)</div><div class="number" id="totalPower">— TH/s</div></div>
-      <div class="saturn-stats-item"><div class="label" id="lblCount">Koparki potwierdzone w CKPool</div><div class="number" id="registeredCount">0</div></div>
+      <div class="saturn-stats-item"><div class="label" id="lblCount">Koparki potwierdzone w CKPool</div><div class="number" id="registeredCount">—</div></div>
       <div class="saturn-stats-item"><div class="label" id="lblAddresses">Adresy BTC</div><div class="number" id="onlineCount">—</div></div>
     </div>
     <div class="saturn-stats-item" style="display:flex;align-items:center;gap:8px;margin-top:9px">
@@ -231,6 +231,7 @@ code{background:#0f172a;padding:4px 8px;border-radius:6px;color:#fde68a;font-siz
       <span id="lblPending" class="label">Zgłoszenia oczekujące na weryfikację</span>
       <strong id="pendingCount" aria-live="polite" style="margin-left:auto;color:#ffcf56;font-size:19px">—</strong>
     </div>
+    <p id="verificationInfo" class="muted" aria-live="polite"></p>
     <div class="saturn-stats-reward"><span>Nagroda za blok BTC</span><strong>100% SOLO</strong><small>Bezpośrednio na Twój portfel</small></div>
   </div>
 </section>
@@ -331,7 +332,7 @@ function drawMiners(list,stats){
   tb.replaceChildren();
   list.forEach(m=>{
     const tr=document.createElement('tr');
-    const name=document.createElement('td');name.textContent=m.miner_name||'Koparka';
+    const name=document.createElement('td');name.textContent=(m.miner_name||'Koparka').replace(/(?:bc1[a-z0-9]{11,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})/gi,'Koparka');
     const power=document.createElement('td');power.textContent=m.hashrate_th==null?'—':Number(m.hashrate_th).toFixed(2)+' TH/s';
     const statusCell=document.createElement('td');
     const tag=document.createElement('span');tag.className='tag';
@@ -339,14 +340,29 @@ function drawMiners(list,stats){
     statusCell.appendChild(tag);tr.append(name,power,statusCell);tb.appendChild(tr);
   });
 }
+let currentLang='pl';
+let latestStats=null;
+function showVerification(d){
+  const el=document.getElementById('verificationInfo');
+  const i=({pl:0,en:1,de:2})[currentLang]||0;
+  if(!d){el.textContent=['Statystyki niedostępne. Ponawiam za 30 s.','Stats unavailable. Retrying in 30 s.','Statistik nicht verfügbar. Neuer Versuch in 30 s.'][i];return}
+  if(!Number.isInteger(d.pending_addresses))return;
+  const n=d.pending_addresses,m=d.pending_missing,u=d.pending_unavailable;
+  el.textContent=[
+    'Unikalne adresy w kolejce: '+n+' · Bez statystyk w CKPool: '+m+' · Błąd odczytu: '+u,
+    'Unique addresses waiting: '+n+' · No CKPool record: '+m+' · Read errors: '+u,
+    'Eindeutige Adressen in Prüfung: '+n+' · Kein CKPool-Eintrag: '+m+' · Abruffehler: '+u
+  ][i];
+}
 async function loadStats(){
   try{
-    const r=await fetch(STAT_API,{headers:{apikey:KEY}});
+    const r=await fetch(STAT_API,{cache:'no-store',signal:AbortSignal.timeout(15000),headers:{apikey:KEY}});
     if(!r.ok)throw Error();
     const d=await r.json();
     document.getElementById('pendingCount').textContent=Number.isSafeInteger(d.pending_count)&&d.pending_count>=0?d.pending_count:'—';
+    latestStats=d;showVerification(d);
     if(Array.isArray(d.miners)){drawMiners(d.miners,d);recordPool(d);}
-  }catch(e){document.getElementById('pendingCount').textContent='—'}
+  }catch(e){latestStats=null;showVerification(null);document.getElementById('pendingCount').textContent='—'}
 }
 loadStats();
 setInterval(()=>{loadStats();},30000);
@@ -489,7 +505,17 @@ document.getElementById('form').addEventListener('submit',async e=>{
       de:{approved:'✅ CKPool hat Aktivität bestätigt. Miner für SATURN freigegeben.',pending:'⏳ Anmeldung gespeichert. Warte auf Aktivität bei CKPool; die Hashrate wird noch nicht gezählt.'}
     };
     const messages=resultText[currentLang]||resultText.pl;
-    resEl.textContent=d.status==='approved'?messages.approved:messages.pending;
+    const i=({pl:0,en:1,de:2})[currentLang]||0;
+    const reason={
+      missing:['CKPool nie ma jeszcze statystyk dla tego adresu.','CKPool has no statistics for this address yet.','CKPool hat noch keine Daten für diese Adresse.'],
+      unavailable:['Nie udało się odczytać danych CKPool.','CKPool data is temporarily unavailable.','CKPool-Daten sind gerade nicht verfügbar.'],
+      idle:['CKPool widzi adres, ale nie wykazuje aktywności.','CKPool recognises the address but shows no activity.','CKPool kennt die Adresse, meldet aber keine Aktivität.']
+    }[d.verification]?.[i]||'';
+    resEl.textContent=d.status==='approved'?(d.existing?['Ten adres jest już zatwierdzony.','This address is already approved.','Diese Adresse ist bereits bestätigt.'][i]:messages.approved):messages.pending+' '+reason+' '+[
+      'W AxeOS sprawdź solo.ckpool.org i ten sam adres BTC przed kropką w Stratum User. Poczekaj na zaakceptowane udziały. Nie wysyłaj ponownie. SATURN ponawia sprawdzanie co 30 s, gdy strona jest otwarta.',
+      'Check solo.ckpool.org and the same BTC address before the dot in AxeOS Stratum User. Wait for accepted shares. No need to resubmit. This page checks every 30 s while open.',
+      'Prüfe solo.ckpool.org und dieselbe BTC-Adresse vor dem Punkt im Feld Stratum User in AxeOS. Warte auf akzeptierte Shares. Keine erneute Anmeldung nötig. Die offene Seite prüft alle 30 s.'
+    ][i];
     e.target.reset();
     updateWorkerPreview();
     loadStats();
@@ -567,9 +593,10 @@ const i18n={
     ]
   }
 };
-let currentLang='pl';
+
 function setLang(l,btn){
   currentLang=l;
+  if(latestStats)showVerification(latestStats);
   renderStream();
   document.querySelectorAll('.lang-btns button').forEach(b=>b.classList.remove('active'));
   if(btn)btn.classList.add('active');
