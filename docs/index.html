@@ -413,12 +413,12 @@ function advanceLogs(t){
     lastTick=velocity=fraction=0;
     return;
   }
-  // Target two seconds of real rows, smoothing out irregular delivery.
+  // Faster follow mode: catch up promptly while smoothing real incoming rows.
   const dt=lastTick?Math.min(0.1,(t-lastTick)/1000):0;
   lastTick=t;
-  const target=Math.max(logRate*0.55,logRate+(gap-2.2*logRate)*0.45);
-  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.8)):target;
-  fraction+=Math.min(velocity,gap/1.15)*dt;
+  const target=Math.max(logRate*0.80,logRate+(gap-1.0*logRate)*0.90);
+  velocity=velocity?velocity+(target-velocity)*(1-Math.exp(-dt/0.35)):target;
+  fraction+=Math.min(velocity,gap/0.5)*dt;
   const step=Math.floor(fraction);
   if(step){box.scrollTop+=step;fraction-=step}
   scrollFrame=requestAnimationFrame(advanceLogs);
@@ -469,7 +469,7 @@ function drawHistory(){
   twin.setAttribute('aria-hidden','true');
   historyTrack.replaceChildren(part,twin);
   shownHistory=key;
-  historyTrack.style.setProperty('--loopTime',Math.max(3,part.offsetHeight/54)+'s');
+  historyTrack.style.setProperty('--loopTime',Math.max(2,part.offsetHeight/90)+'s');
   for(const animation of historyTrack.getAnimations())animation.currentTime=0;
 }
 historyTrack.addEventListener('animationiteration',drawHistory);
@@ -564,7 +564,7 @@ function renderStream(){
   const first=Math.max(0,visibleRows.findIndex(row=>row.time>=last-12000));
   const span=Math.max(1,(last-visibleRows[first].time)/1000);
   const measured=(nodes.at(-1).offsetTop-nodes[first].offsetTop)/span;
-  logRate=Math.max(20,measured);
+  logRate=Math.max(30,measured);
   if(index<0){
     velocity=logRate;fraction=0;lastTick=0;
     box.scrollTop=Math.max(0,box.scrollHeight-box.clientHeight-2.5*logRate);
